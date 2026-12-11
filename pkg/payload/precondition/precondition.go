@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/klog/v2"
+
+	configv1 "github.com/openshift/api/config/v1"
+	"github.com/openshift/library-go/pkg/manifest"
 
 	"github.com/openshift/cluster-version-operator/pkg/payload"
 )
@@ -37,6 +41,20 @@ type ReleaseContext struct {
 	// where the author decided to use a different naming scheme, or
 	// to leave the version completely unset.
 	DesiredVersion string
+
+	// Manifests are the target payload manifests. They retain load-time
+	// filtering, but consumers that care about application must repeat
+	// apply-time filtering.
+	Manifests []manifest.Manifest
+
+	// Capabilities is the capability status used at apply time.
+	Capabilities configv1.ClusterVersionCapabilitiesStatus
+
+	// Overrides are the target-update overrides used at apply time.
+	Overrides []configv1.ComponentOverride
+
+	// EnabledFeatureGates are the enabled feature gates used at apply time.
+	EnabledFeatureGates sets.Set[string]
 }
 
 // Precondition defines the precondition check for a payload.

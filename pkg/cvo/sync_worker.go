@@ -480,7 +480,11 @@ func (w *SyncWorker) syncPayload(ctx context.Context, work *SyncWork) ([]configv
 		klog.V(2).Info("Skipping preconditions for a local operator image payload.")
 	} else {
 		if block, err := precondition.Summarize(w.preconditions.RunAll(ctx, precondition.ReleaseContext{
-			DesiredVersion: payloadUpdate.Release.Version,
+			DesiredVersion:      payloadUpdate.Release.Version,
+			Manifests:           payloadUpdate.Manifests,
+			Capabilities:        capability.GetCapabilitiesStatus(work.Capabilities),
+			Overrides:           work.Overrides,
+			EnabledFeatureGates: work.EnabledFeatureGates,
 		}), work.Desired.Force); err != nil {
 			klog.V(2).Infof("Precondition error (force %t, block %t): %v", work.Desired.Force, block, err)
 			if block {

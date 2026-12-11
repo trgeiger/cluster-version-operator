@@ -13,6 +13,7 @@ import (
 	runtimeclient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	corev1 "k8s.io/api/core/v1"
+	apiextclientv1 "k8s.io/apiextensions-apiserver/pkg/client/clientset/clientset/typed/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -59,6 +60,7 @@ import (
 	"github.com/openshift/cluster-version-operator/pkg/payload"
 	"github.com/openshift/cluster-version-operator/pkg/payload/precondition"
 	preconditioncv "github.com/openshift/cluster-version-operator/pkg/payload/precondition/clusterversion"
+	preconditioncrd "github.com/openshift/cluster-version-operator/pkg/payload/precondition/crd"
 	"github.com/openshift/cluster-version-operator/pkg/risk"
 	"github.com/openshift/cluster-version-operator/pkg/risk/adminack"
 	"github.com/openshift/cluster-version-operator/pkg/risk/aggregate"
@@ -477,10 +479,15 @@ func (optr *Operator) InitializeFromPayload(ctx context.Context, restConfig *res
 
 	// after the verifier has been loaded, initialize the sync worker with a payload retriever
 	// which will consume the verifier
+	crdClient, err := apiextclientv1.NewForConfig(restConfig)
+	if err != nil {
+		return fmt.Errorf("unable to create a CustomResourceDefinition client: %v", err)
+	}
+
 	optr.configSync = NewSyncWorkerWithPreconditions(
 		optr.defaultPayloadRetriever(),
 		NewResourceBuilder(restConfig, burstRestConfig, &dummyContextOperatorGetter{wrapped: optr.coLister}, optr.ownerReferenceModifier, optr.enabledCVOFeatureGates),
-		optr.defaultPreconditionChecks(),
+		optr.defaultPreconditionChecks(crdClient),
 		optr.minimumUpdateCheckInterval,
 		wait.Backoff{
 			Duration: time.Second * 10,
@@ -1170,12 +1177,13 @@ func hasReachedLevel(cv *configv1.ClusterVersion, desired configv1.Update) bool 
 	return desired.Image == cv.Status.History[0].Image
 }
 
-func (optr *Operator) defaultPreconditionChecks() precondition.List {
+func (optr *Operator) defaultPreconditionChecks(crdClient apiextclientv1.CustomResourceDefinitionsGetter) precondition.List {
 	return []precondition.Precondition{
 		preconditioncv.NewRollback(optr.cvLister),
 		preconditioncv.NewGiantHop(optr.cvLister),
 		preconditioncv.NewUpgradeable(optr.cvLister),
 		preconditioncv.NewRecommendedUpdate(optr.cvLister),
+		preconditioncrd.New(crdClient),
 	}
 }
 
